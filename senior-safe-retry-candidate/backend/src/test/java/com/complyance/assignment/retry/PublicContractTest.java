@@ -40,7 +40,7 @@ class PublicContractTest {
     @MockitoBean private RetryFailureInjector failureInjector;
 
     @Test
-    @Disabled("Contract: enable when a retry can be accepted atomically")
+    //@Disabled("Contract: enable when a retry can be accepted atomically")
     void acceptedRetryReturns202AndCreatesOneAttemptAuditAndOutboxRow() throws Exception {
         retry(ALPHA_AUTH, "task-alpha-retryable", "accepted-contract-key", 0)
                 .andExpect(status().isAccepted())

@@ -5,6 +5,75 @@ export class ApiError extends Error {
     this.status = status
   }
 }
+const API_BASE = "/api";
+
+export async function fetchTasks() {
+  const response = await fetch(`${API_BASE}/tasks`, {
+    headers: {
+      Authorization: "Bearer demo-token",
+    },
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  return response.json();
+}
+
+export async function retryTask(
+    workflowId,
+    taskId,
+    expectedVersion
+) {
+  const idempotencyKey =
+      `retry-${crypto.randomUUID()}`;
+
+  const response = await fetch(
+      `${API_BASE}/workflows/${workflowId}/tasks/${taskId}/retry`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer demo-token",
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: JSON.stringify({
+          expectedVersion,
+        }),
+      }
+  );
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  return {
+    data: await response.json(),
+    status: response.status,
+    idempotencyKey,
+  };
+}
+
+async function parseApiError(response) {
+  let body;
+
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
+  }
+
+  const error = new Error(
+      body.message ||
+      `Request failed with status ${response.status}`
+  );
+
+  error.status = response.status;
+  error.code = body.code;
+
+  return error;
+}
 
 function normalizeTask(task) {
   return {

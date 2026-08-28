@@ -4,6 +4,200 @@ import './styles.css'
 
 const RETRYABLE_STATE = 'FAILED_RETRYABLE'
 
+import { useEffect, useState } from "react";
+import {
+  fetchTasks,
+  retryTask,
+} from "./api";
+
+function mergeTasks(previous, incoming) {
+  const previousById = new Map(
+      previous.map(task => [task.id, task])
+  );
+
+  return incoming.map(task => {
+    const oldTask =
+        previousById.get(task.id);
+
+    /*
+     * Never allow an older GET response
+     * to overwrite a newer retry result.
+     */
+    if (
+        oldTask &&
+        oldTask.version > task.version
+    ) {
+      return oldTask;
+    }
+
+    return task;
+  });
+}
+
+export default function App() {
+
+  const [tasks, setTasks] = useState([]);
+  const [retrying, setRetrying] =
+      useState(new Set());
+
+  const [error, setError] =
+      useState(null);
+
+  useEffect(() => {
+
+    async function loadTasks() {
+
+      try {
+
+        const result =
+            await fetchTasks();
+
+        setTasks(previous =>
+            mergeTasks(
+                previous,
+                result
+            )
+        );
+
+      } catch (err) {
+        setError(err.message);
+      }
+    }
+
+    loadTasks();
+
+  }, []);
+
+  async function handleRetry(task) {
+
+    /*
+     * Prevent double clicks.
+     */
+    if (retrying.has(task.id)) {
+      return;
+    }
+
+    setRetrying(
+        previous =>
+            new Set([
+              ...previous,
+              task.id,
+            ])
+    );
+
+    setError(null);
+
+    try {
+
+      const result =
+          await retryTask(
+              task.workflowId,
+              task.id,
+              task.version
+          );
+
+      /*
+       * Update the existing task
+       * without reloading the entire list.
+       */
+      setTasks(previous =>
+          previous.map(current => {
+
+            if (current.id !== task.id) {
+              return current;
+            }
+
+            /*
+             * Do not replace a newer local state
+             * with an older server response.
+             */
+            if (
+                current.version >
+                result.data.version
+            ) {
+              return current;
+            }
+
+            return {
+              ...current,
+              ...result.data,
+            };
+          })
+      );
+
+    } catch (err) {
+
+      if (err.status === 409) {
+
+        setError(
+            err.code === "STALE_TASK_VERSION"
+                ? "Task was already changed. Please retry using the latest version."
+                : err.message
+        );
+
+      } else {
+        setError(err.message);
+      }
+
+    } finally {
+
+      setRetrying(previous => {
+
+        const next =
+            new Set(previous);
+
+        next.delete(task.id);
+
+        return next;
+      });
+    }
+  }
+
+  return (
+      <div>
+        <h1>Tasks</h1>
+
+        {error && (
+            <div role="alert">
+              {error}
+            </div>
+        )}
+
+        {tasks.map(task => (
+
+            <div key={task.id}>
+
+              <h3>{task.title}</h3>
+
+              <div>
+                Status: {task.status}
+              </div>
+
+              <div>
+                Version: {task.version}
+              </div>
+
+              {task.status ===
+                  "FAILED_RETRYABLE" && (
+
+                      <button
+                          disabled={retrying.has(task.id)}
+                          onClick={() =>
+                              handleRetry(task)
+                          }
+                      >
+                        {retrying.has(task.id)
+                            ? "Retrying…"
+                            : "Retry"}
+                      </button>
+                  )}
+
+            </div>
+        ))}
+      </div>
+  );
+}
+
 function taskKey(task) {
   return `${task.workflowId}:${task.taskId}`
 }

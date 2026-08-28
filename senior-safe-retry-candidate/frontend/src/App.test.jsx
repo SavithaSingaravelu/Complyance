@@ -31,6 +31,39 @@ function jsonResponse(body, status = 200) {
   )
 }
 
+it("disables retry while request is pending", async () => {
+  // click Retry
+  // verify button becomes "Retrying…"
+  // verify button is disabled
+});
+
+it("updates task in place after successful retry", async () => {
+  // initial:
+  // FAILED_RETRYABLE v0
+  //
+  // retry response:
+  // RETRY_QUEUED v1
+  //
+  // verify UI shows:
+  // RETRY_QUEUED
+  // Version: 1
+});
+
+it("shows stale version conflict", async () => {
+  // retry returns 409
+  //
+  // verify:
+  // Task was already changed...
+});
+
+it("does not allow stale GET response to overwrite newer retry state", async () => {
+  // initial v0
+  // retry returns v1
+  // delayed GET returns v0
+  //
+  // final UI must remain v1
+});
+
 describe('provided Retry Control Room shell', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn())
